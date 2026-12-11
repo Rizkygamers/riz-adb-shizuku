@@ -11,13 +11,34 @@ import rikka.shizuku.Shizuku
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
+import java.lang.reflect.Method
 import java.util.concurrent.atomic.AtomicReference
 
-/** [ShellExecutor] backed by `Shizuku.newProcess`. Each call spawns a fresh `sh -c`. */
+/** [ShellExecutor] backed by Shizuku's remote process. Each call spawns a fresh `sh -c`. */
 class ShizukuShellExecutor : ShellExecutor {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val current = AtomicReference<Process?>(null)
+
+    /**
+     * Shizuku 13 made `Shizuku.newProcess` private in the client API, but the server still
+     * implements the `newProcess` binder transaction, so we access it reflectively.
+     */
+    private val newProcessMethod: Method by lazy {
+        Shizuku::class.java
+            .getDeclaredMethod(
+                "newProcess",
+                Array<String>::class.java,
+                Array<String>::class.java,
+                String::class.java,
+            )
+            .apply { isAccessible = true }
+    }
+
+    private fun spawn(command: String): Process {
+        val result = newProcessMethod.invoke(null, arrayOf("sh", "-c", command), null, null)
+        return result as Process
+    }
 
     override val available: Boolean
         get() = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
@@ -34,7 +55,7 @@ class ShizukuShellExecutor : ShellExecutor {
         if (!available) return@withContext ShellResult("", "Shizuku tidak aktif", -1, 0L)
 
         val process = try {
-            Shizuku.newProcess(arrayOf("sh", "-c", command), null, null)
+            spawn(command)
         } catch (t: Throwable) {
             return@withContext ShellResult("", "Gagal menjalankan: ${t.message}", -1, System.currentTimeMillis() - start)
         }
