@@ -118,7 +118,7 @@ object SysInfo {
         }
 
         var freqMHz: Int? = null
-        run tagLoop@{ tag ->
+        run tagLoop@{
             for ((key, values) in data) {
                 if (!key.startsWith("@F")) continue
                 values.forEach { v ->
