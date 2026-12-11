@@ -38,7 +38,7 @@ class SettingsStore(private val context: Context) {
     suspend fun setOverlayScale(value: Float) = edit { it[K.overlayScale] = value }
     suspend fun setExecWarningAck(value: Boolean) = edit { it[K.execWarningAck] = value }
 
-    private suspend fun edit(block: (MutablePreferences) -> Unit) {
+    private suspend fun edit(block: suspend (MutablePreferences) -> Unit) {
         context.settingsDataStore.edit(block)
     }
 }

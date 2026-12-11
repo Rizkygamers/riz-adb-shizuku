@@ -34,7 +34,7 @@ object SysInfo {
             append("cat /proc/stat 2>/dev/null | head -1; echo @@; ")
             append("cat /proc/meminfo 2>/dev/null; echo @@; ")
             append("for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15; do ")
-            append("cat /sys/devices/system/cpu/cpu$i/cpufreq/scaling_cur_freq 2>/dev/null || echo 0; done")
+            append("cat /sys/devices/system/cpu/cpu\$i/cpufreq/scaling_cur_freq 2>/dev/null || echo 0; done")
         }
         val out = shell.exec(cmd, 4_000L).stdout
         val parts = out.split("@@")
