@@ -1,0 +1,20 @@
+package com.rizadb.domain
+
+/**
+ * A single toggleable tweak. Adding a feature = adding one [Tweak] to [Tweaks.all];
+ * no UI change needed (see PRD §9).
+ *
+ * @param onCommands executed in order to turn the tweak ON
+ * @param offCommands executed in order to turn the tweak OFF / reset to system default
+ * @param statusCommand command whose raw output is parsed by [isOn]
+ */
+data class Tweak(
+    val id: String,
+    val name: String,
+    val description: String,
+    val onCommands: List<String>,
+    val offCommands: List<String>,
+    val statusCommand: String,
+    val isOn: (String) -> Boolean,
+    val warning: String? = null,
+)

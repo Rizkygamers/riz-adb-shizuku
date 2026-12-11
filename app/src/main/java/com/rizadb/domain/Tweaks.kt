@@ -1,0 +1,102 @@
+package com.rizadb.domain
+
+/** Built-in tweaks F2, F3, F5, F6, F9, F11 from the PRD. */
+object Tweaks {
+
+    val all: List<Tweak> = listOf(
+        Tweak(
+            id = "dynamic_cpu_gpu",
+            name = "Dynamic CPU & GPU",
+            description = "Biarkan CPU/GPU memakai mode dinamis (scaling normal) alih-alih fixed performance mode.",
+            onCommands = listOf("cmd power set-fixed-performance-mode-enabled false 2>/dev/null"),
+            offCommands = listOf("cmd power set-fixed-performance-mode-enabled true 2>/dev/null"),
+            statusCommand = "cmd power get-fixed-performance-mode-enabled 2>/dev/null",
+            isOn = { it.trim().equals("false", ignoreCase = true) },
+            warning = "Tidak didukung di semua ROM/versi Android.",
+        ),
+        Tweak(
+            id = "gpu_overlay",
+            name = "Optimisasi Grafis GPU",
+            description = "Pakai hardware overlay untuk komposisi layar (default sistem).",
+            onCommands = listOf("settings put global disable_hw_overlays 0 2>/dev/null"),
+            offCommands = listOf("settings put global disable_hw_overlays 1 2>/dev/null"),
+            statusCommand = "settings get global disable_hw_overlays 2>/dev/null",
+            isOn = { it.trim() == "0" },
+            warning = "Mematikan overlay memaksa komposisi lewat GPU dan bisa memengaruhi kompatibilitas.",
+        ),
+        Tweak(
+            id = "force_msaa",
+            name = "Kurangi Beban GPU (Force MSAA)",
+            description = "Matikan MSAA paksa pada aplikasi OpenGL ES/EGL agar beban render lebih ringan.",
+            onCommands = listOf(
+                "settings put global debug.egl.force_msaa 0 2>/dev/null",
+                "setprop debug.egl.force_msaa false 2>/dev/null",
+            ),
+            offCommands = listOf(
+                "settings put global debug.egl.force_msaa 1 2>/dev/null",
+                "setprop debug.egl.force_msaa true 2>/dev/null",
+            ),
+            statusCommand = "getprop debug.egl.force_msaa",
+            isOn = { it.trim().equals("false", ignoreCase = true) },
+            warning = "Nilai setprop hilang setelah reboot; sebagian ROM mengabaikannya.",
+        ),
+        Tweak(
+            id = "balance_animation",
+            name = "Balance Animation",
+            description = "Skala animasi sistem 0,75x agar lebih responsif tanpa semua transisi hilang.",
+            onCommands = listOf(
+                "settings put global window_animation_scale 0.75",
+                "settings put global transition_animation_scale 0.75",
+                "settings put global animator_duration_scale 0.75",
+            ),
+            offCommands = listOf(
+                "settings put global window_animation_scale 1.0",
+                "settings put global transition_animation_scale 1.0",
+                "settings put global animator_duration_scale 1.0",
+            ),
+            statusCommand = "settings get global window_animation_scale; " +
+                "settings get global transition_animation_scale; " +
+                "settings get global animator_duration_scale",
+            isOn = { raw ->
+                val values = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                values.size >= 3 && values.all { it == "0.75" }
+            },
+        ),
+        Tweak(
+            id = "doze",
+            name = "Doze Paksa",
+            description = "Paksa perangkat masuk mode Doze untuk menghemat baterai.",
+            onCommands = listOf(
+                "dumpsys deviceidle enable all",
+                "dumpsys deviceidle force-idle",
+            ),
+            offCommands = listOf("dumpsys deviceidle unforce"),
+            statusCommand = "dumpsys deviceidle get deep",
+            isOn = { raw ->
+                val t = raw.trim()
+                t.contains("IDLE", ignoreCase = true) && !t.contains("ACTIVE", ignoreCase = true)
+            },
+            warning = "Doze bisa batal sendiri saat layar menyala/bergerak; notifikasi bisa tertunda.",
+        ),
+        Tweak(
+            id = "ping_stability",
+            name = "Improved Ping Stability",
+            description = "Matikan scan WiFi & Bluetooth background untuk mengurangi lonjakan ping.",
+            onCommands = listOf(
+                "settings put global wifi_scan_always_enabled 0",
+                "settings put global ble_scan_always_enabled 0",
+            ),
+            offCommands = listOf(
+                "settings put global wifi_scan_always_enabled 1",
+                "settings put global ble_scan_always_enabled 1",
+            ),
+            statusCommand = "settings get global wifi_scan_always_enabled; " +
+                "settings get global ble_scan_always_enabled",
+            isOn = { raw ->
+                val values = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                values.size >= 2 && values.all { it == "0" }
+            },
+            warning = "Akurasi lokasi dan auto-connect Bluetooth bisa berkurang.",
+        ),
+    )
+}
