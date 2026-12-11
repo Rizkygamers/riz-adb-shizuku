@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Speed
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rizadb.ServiceLocator
+import com.rizadb.ui.theme.ClayCard
 import kotlinx.coroutines.launch
 
 @Composable
@@ -66,16 +66,15 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Column {
-                Text("Dashboard", style = MaterialTheme.typography.headlineSmall)
+            ClayCard(Modifier.fillMaxWidth()) {
+                Text("Interval refresh", style = MaterialTheme.typography.titleSmall)
                 Spacer(Modifier.height(8.dp))
-                Text("Interval refresh", style = MaterialTheme.typography.labelMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0.5f, 1f, 2f, 5f).forEach { value ->
+                    listOf(1f, 2f, 3f, 5f).forEach { value ->
                         FilterChip(
                             selected = state.refreshSec == value,
                             onClick = { scope.launch { ServiceLocator.settings.setRefreshIntervalSec(value) } },
-                            label = { Text(if (value == 0.5f) "0,5 s" else "${value.toInt()} s") },
+                            label = { Text("${value.toInt()} s") },
                         )
                     }
                 }
@@ -116,16 +115,14 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
 
 @Composable
 private fun InfoCard(title: String, icon: ImageVector, content: @Composable ColumnScope.() -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(title, style = MaterialTheme.typography.titleMedium)
-            }
-            Spacer(Modifier.height(12.dp))
-            content()
+    ClayCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.width(8.dp))
+            Text(title, style = MaterialTheme.typography.titleMedium)
         }
+        Spacer(Modifier.height(12.dp))
+        content()
     }
 }
 

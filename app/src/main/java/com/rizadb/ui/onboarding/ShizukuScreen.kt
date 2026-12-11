@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.rizadb.core.ShizukuStatus
+import com.rizadb.ui.theme.ClayCard
 
 /** Onboarding when Shizuku isn't ready (PRD §5). Root-level screen. */
 @Composable
@@ -31,7 +31,10 @@ fun ShizukuScreen(
     onRequest: () -> Unit,
     onSkip: () -> Unit,
 ) {
-    Surface(modifier = Modifier.fillMaxSize()) {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = MaterialTheme.colorScheme.background,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -48,8 +51,8 @@ fun ShizukuScreen(
             )
             Spacer(Modifier.height(24.dp))
 
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ClayCard(Modifier.fillMaxWidth()) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     StepRow("1", "Pasang aplikasi Shizuku dari Play Store / GitHub.")
                     StepRow("2", "Aktifkan lewat Wireless Debugging (Developer options).")
                     StepRow("3", "Kembali ke sini dan beri izin Shizuku.")

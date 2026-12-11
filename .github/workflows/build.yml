@@ -35,6 +35,12 @@ jobs:
           cache-provider: 'basic'
       - name: Build debug
         run: gradle assembleDebug --no-daemon --stacktrace
+      - name: Build release (optimized, debug-signed)
+        run: gradle assembleRelease --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: riz-adb-release
+          path: app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@v4
         with:
           name: riz-adb-debug

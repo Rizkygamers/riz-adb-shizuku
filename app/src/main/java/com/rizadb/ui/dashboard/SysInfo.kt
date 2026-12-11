@@ -14,6 +14,11 @@ data class SysSnapshot(val cpuStat: CpuStat?, val ram: RamInfo?, val freqsMHz: L
  */
 object SysInfo {
 
+    private val NUMBER = Regex("-?\\d+")
+    private val VARDUMP = Regex("([A-Za-z_]+)\\s*[:=]\\s*(-?\\d+)")
+
+    @Volatile private var cachedGpuName: String? = null
+
     /** "0-7" -> 8, "0" -> 1, "0,2,4" -> 3. Defaults to 8. */
     suspend fun coreCount(shell: ShellExecutor): Int {
         val raw = shell.exec("cat /sys/devices/system/cpu/present 2>/dev/null").stdout.trim()
@@ -58,47 +63,121 @@ object SysInfo {
         return ((dTotal - dIdle).toDouble() / dTotal * 100).toInt().coerceIn(0, 100)
     }
 
+    private suspend fun gpuName(shell: ShellExecutor): String {
+        cachedGpuName?.let { return it }
+        val props = shell.exec(
+            "getprop ro.hardware.egl; getprop ro.hardware.vulkan; getprop ro.board.platform",
+            2_000L,
+        ).stdout.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val raw = props.joinToString(" ").lowercase()
+        val name = when {
+            "adreno" in raw -> "Adreno"
+            "mali" in raw -> "Mali"
+            "powervr" in raw || "rogue" in raw -> "PowerVR"
+            "xclipse" in raw -> "Xclipse"
+            props.isNotEmpty() -> props.last().replaceFirstChar { it.uppercase() }
+            else -> "GPU"
+        }
+        cachedGpuName = name
+        return name
+    }
+
     suspend fun gpu(shell: ShellExecutor): GpuInfo {
-        val name = shell.exec("getprop ro.hardware.egl").stdout.trim().ifBlank {
-            shell.exec("getprop ro.board.platform 2>/dev/null").stdout.trim()
-        }.ifBlank { "GPU" }
+        val name = gpuName(shell)
+        val cmd = buildString {
+            append("for f in ")
+            append("/sys/kernel/ged/hal/current_freq ")
+            append("/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq ")
+            append("/sys/class/kgsl/kgsl-3d0/gpuclk ")
+            append("/sys/kernel/gpu/gpu_clock ")
+            append("/sys/devices/platform/*.mali/devfreq/*.mali/cur_freq ")
+            append("; do echo \"@F\$f\"; cat \"\$f\" 2>/dev/null; done; ")
+            append("for d in /sys/class/devfreq/*; do ")
+            append("case \"\$d\" in *gpu*|*mali*|*kgsl*|*ged*) echo \"@F\$d/cur_freq\"; cat \"\$d/cur_freq\" 2>/dev/null;; esac; done; ")
+            append("for f in ")
+            append("/sys/kernel/ged/hal/gpu_utilization ")
+            append("/sys/kernel/gpu/gpu_busy ")
+            append("/proc/mali/utilization ")
+            append("/sys/kernel/ged/hal/gpu_loading ")
+            append("; do echo \"@L\$f\"; cat \"\$f\" 2>/dev/null; done; ")
+            append("echo \"@B\"; cat /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; ")
+            append("echo \"@P\"; cat /proc/gpufreq/gpufreq_var_dump 2>/dev/null | grep -iE 'cur_freq|busy|util|loading' | head -8")
+        }
+        val out = shell.exec(cmd, 4_000L).stdout
 
-        val cmd = "for p in " +
-            "/sys/kernel/ged/hal/current_freq " +
-            "/sys/kernel/ged/hal/gpu_utilization " +
-            "/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq " +
-            "/sys/class/kgsl/kgsl-3d0/gpubusy; do " +
-            "echo \"==\$p\"; cat \"\$p\" 2>/dev/null; done"
-        val out = shell.exec(cmd, 3_000L).stdout
-
-        val sections = HashMap<String, String>()
-        var key: String? = null
+        val data = HashMap<String, MutableList<String>>()
+        var current: String? = null
         out.lineSequence().forEach { line ->
-            if (line.startsWith("==")) {
-                key = line.removePrefix("==").trim()
-            } else if (key != null && line.isNotBlank()) {
-                sections[key!!] = line.trim()
+            val t = line.trim()
+            if (t.startsWith("@")) {
+                current = t
+                data.getOrPut(t) { mutableListOf() }
+            } else if (t.isNotEmpty() && current != null) {
+                data.getValue(current!!).add(t)
             }
         }
 
-        fun freqToMHz(v: Long): Int = if (v >= 10_000_000L) (v / 1_000_000L).toInt() else (v / 1_000L).toInt()
+        var freqMHz: Int? = null
+        run tagLoop@{ tag ->
+            for ((key, values) in data) {
+                if (!key.startsWith("@F")) continue
+                values.forEach { v ->
+                    val n = NUMBER.find(v)?.value?.toLongOrNull()
+                    if (n != null) {
+                        val mhz = freqToMHz(n)
+                        if (mhz > 0) { freqMHz = mhz; return@tagLoop }
+                    }
+                }
+            }
+        }
+        if (freqMHz == null) {
+            data["@P"]?.forEach { line ->
+                val m = VARDUMP.find(line) ?: return@forEach
+                if (m.groupValues[1].contains("freq", ignoreCase = true)) {
+                    val mhz = m.groupValues[2].toLongOrNull()?.let(::freqToMHz) ?: 0
+                    if (mhz > 0) freqMHz = mhz
+                }
+            }
+        }
 
-        val mtkFreq = sections["/sys/kernel/ged/hal/current_freq"]?.toLongOrNull()?.let { freqToMHz(it) }
-        val kgslFreq = sections["/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq"]?.toLongOrNull()?.let { freqToMHz(it) }
-
-        var load: Int? = sections["/sys/kernel/ged/hal/gpu_utilization"]?.toIntOrNull()
-        sections["/sys/class/kgsl/kgsl-3d0/gpubusy"]?.let { busy ->
-            val p = busy.split(Regex("\\s+"))
-            if (p.size >= 2) {
-                val b = p[0].toLongOrNull()
-                val t = p[1].toLongOrNull()
+        var load: Int? = null
+        run loadLoop@{
+            for ((key, values) in data) {
+                if (!key.startsWith("@L")) continue
+                values.forEach { v ->
+                    val n = NUMBER.find(v)?.value?.toInt()
+                    if (n != null && n in 0..100) { load = n; return@loadLoop }
+                }
+            }
+        }
+        if (load == null) {
+            data["@B"]?.firstOrNull()?.let { busy ->
+                val p = busy.split(Regex("\\s+"))
+                val b = p.getOrNull(0)?.toLongOrNull()
+                val t = p.getOrNull(1)?.toLongOrNull()
                 if (b != null && t != null && t > 0) load = (b * 100 / t).toInt()
             }
         }
-        if (load != null) load = load!!.coerceIn(0, 100)
+        if (load == null) {
+            data["@P"]?.forEach { line ->
+                val m = VARDUMP.find(line) ?: return@forEach
+                val label = m.groupValues[1].lowercase()
+                if (label.contains("busy") || label.contains("util") || label.contains("loading")) {
+                    load = m.groupValues[2].toLongOrNull()?.toInt()
+                }
+            }
+        }
 
-        return GpuInfo(name.ifBlank { "GPU" }, mtkFreq ?: kgslFreq, load)
+        return GpuInfo(name, freqMHz, load?.coerceIn(0, 100))
     }
+
+    /** Normalises a raw GPU clock to MHz (already-MHz values pass through). */
+    private fun freqToMHz(v: Long): Int = when {
+        v <= 0 -> 0
+        v >= 10_000_000L -> (v / 1_000_000L).toInt()
+        v >= 10_000L -> (v / 1_000L).toInt()
+        else -> v.toInt()
+    }.takeIf { it in 1..4000 } ?: 0
 
     private fun parseCpuStat(text: String): CpuStat? {
         val line = text.lineSequence().firstOrNull { it.trim().startsWith("cpu ") } ?: return null

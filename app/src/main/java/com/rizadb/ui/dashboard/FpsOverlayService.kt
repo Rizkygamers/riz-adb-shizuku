@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
 import android.provider.Settings
@@ -23,6 +24,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -75,8 +77,11 @@ class FpsOverlayService : Service() {
         val textView = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
             textSize = 14f
-            setPadding(28, 14, 28, 14)
-            setBackgroundColor(0xCC000000.toInt())
+            setPadding(36, 16, 36, 16)
+            background = GradientDrawable().apply {
+                cornerRadius = 999f
+                setColor(0xD91E232D.toInt())
+            }
             text = "FPS --"
         }
         val params = WindowManager.LayoutParams(
@@ -121,6 +126,10 @@ class FpsOverlayService : Service() {
     private fun startPolling() {
         val reader = FpsReader(ServiceLocator.shell)
         job = scope.launch {
+            val alpha = ServiceLocator.settings.overlayAlpha.firstOrNull() ?: 1f
+            val scale = ServiceLocator.settings.overlayScale.firstOrNull() ?: 1f
+            view?.alpha = alpha.coerceIn(0.2f, 1f)
+            view?.textSize = 14f * scale.coerceIn(0.7f, 1.6f)
             while (isActive) {
                 val sample = runCatching { reader.sample() }.getOrNull()
                 view?.text = if (sample != null) {
@@ -128,7 +137,7 @@ class FpsOverlayService : Service() {
                 } else {
                     "FPS --"
                 }
-                delay(1000)
+                delay(1_000)
             }
         }
     }

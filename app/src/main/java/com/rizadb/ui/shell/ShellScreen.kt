@@ -28,7 +28,6 @@ import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -55,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rizadb.ui.theme.ClayCard
 
 @Composable
 fun ShellScreen(modifier: Modifier = Modifier) {
@@ -108,8 +108,8 @@ fun ShellScreen(modifier: Modifier = Modifier) {
 
         // Output panel
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerHighest,
-            shape = RoundedCornerShape(12.dp),
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
@@ -230,42 +230,40 @@ fun ShellScreen(modifier: Modifier = Modifier) {
 
         // Favorites
         if (favorites.isNotEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Text(
-                        text = "Favorit",
-                        style = MaterialTheme.typography.titleSmall
-                    )
-                    LazyRow(
-                        modifier = Modifier.padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        items(favorites, key = { it.first }) { fav ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                AssistChip(
-                                    onClick = { requestRun(fav.second) },
-                                    label = {
-                                        Text(
-                                            text = fav.first,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 160.dp)
-                                        )
-                                    },
-                                    leadingIcon = {
-                                        Icon(
-                                            Icons.Filled.Star,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                )
-                                IconButton(onClick = { vm.removeFavorite(fav.first) }) {
+            ClayCard(modifier = Modifier.fillMaxWidth(), padding = 12.dp) {
+                Text(
+                    text = "Favorit",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                LazyRow(
+                    modifier = Modifier.padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(favorites, key = { it.first }) { fav ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            AssistChip(
+                                onClick = { requestRun(fav.second) },
+                                label = {
+                                    Text(
+                                        text = fav.first,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.widthIn(max = 160.dp)
+                                    )
+                                },
+                                leadingIcon = {
                                     Icon(
-                                        Icons.Filled.Delete,
-                                        contentDescription = "Hapus ${fav.first}"
+                                        Icons.Filled.Star,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
                                     )
                                 }
+                            )
+                            IconButton(onClick = { vm.removeFavorite(fav.first) }) {
+                                Icon(
+                                    Icons.Filled.Delete,
+                                    contentDescription = "Hapus ${fav.first}"
+                                )
                             }
                         }
                     }
@@ -275,34 +273,32 @@ fun ShellScreen(modifier: Modifier = Modifier) {
 
         // History
         if (history.isNotEmpty()) {
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Riwayat",
-                            style = MaterialTheme.typography.titleSmall,
-                            modifier = Modifier.weight(1f)
+            ClayCard(modifier = Modifier.fillMaxWidth(), padding = 12.dp) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Riwayat",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = vm::clearHistory) { Text("Bersihkan") }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(history, key = { it }) { item ->
+                        AssistChip(
+                            onClick = { vm.reuse(item) },
+                            label = {
+                                Text(
+                                    text = item,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.widthIn(max = 220.dp)
+                                )
+                            }
                         )
-                        TextButton(onClick = vm::clearHistory) { Text("Bersihkan") }
-                    }
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(history, key = { it }) { item ->
-                            AssistChip(
-                                onClick = { vm.reuse(item) },
-                                label = {
-                                    Text(
-                                        text = item,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier = Modifier.widthIn(max = 220.dp)
-                                    )
-                                }
-                            )
-                        }
                     }
                 }
             }
@@ -381,7 +377,7 @@ private fun RiskBanner(onAcknowledge: () -> Unit) {
     Surface(
         color = MaterialTheme.colorScheme.errorContainer,
         contentColor = MaterialTheme.colorScheme.onErrorContainer,
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(24.dp),
         modifier = Modifier.fillMaxWidth()
     ) {
         Row(

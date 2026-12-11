@@ -23,7 +23,7 @@ class SettingsStore(private val context: Context) {
         val execWarningAck = booleanPreferencesKey("exec_warning_ack")
     }
 
-    val refreshIntervalSec: Flow<Float> = context.settingsDataStore.data.map { it[K.refreshIntervalSec] ?: 1f }
+    val refreshIntervalSec: Flow<Float> = context.settingsDataStore.data.map { it[K.refreshIntervalSec] ?: 2f }
     /** 0 = ikut sistem, 1 = terang, 2 = gelap */
     val themeMode: Flow<Int> = context.settingsDataStore.data.map { it[K.themeMode] ?: 0 }
     val fpsOverlayEnabled: Flow<Boolean> = context.settingsDataStore.data.map { it[K.fpsOverlayEnabled] ?: false }

@@ -12,34 +12,49 @@ data class FpsSample(
 
 /**
  * F12 — real FPS from SurfaceFlinger frame timestamps (not an estimate).
- * Returns null when the current layer can't be resolved; callers show "FPS tidak tersedia".
+ *
+ * Picks the focused app's layer, but tries several candidate layers because many ROMs
+ * expose multiple layers per package (and only one of them carries latency data).
+ * Returns null when nothing can be read; callers show "FPS tidak tersedia".
  */
 class FpsReader(private val shell: ShellExecutor) {
 
-    suspend fun currentPackage(): String? {
-        val out = shell.exec("dumpsys window 2>/dev/null | grep mCurrentFocus").stdout
-        val fromWindow = Regex("([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+").find(out)?.groupValues?.getOrNull(1)
-        if (fromWindow != null && fromWindow != "android") return fromWindow
+    @Volatile private var cachedLayers: Pair<Long, List<String>>? = null
 
-        val alt = shell.exec("dumpsys activity activities 2>/dev/null | grep mResumedActivity").stdout
-        return Regex("([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+").find(alt)?.groupValues?.getOrNull(1)
+    suspend fun currentPackage(): String? {
+        val out = shell.exec(
+            "dumpsys window 2>/dev/null | grep -m 1 -E 'mCurrentFocus|mFocusedApp'; " +
+                "dumpsys activity activities 2>/dev/null | grep -m 1 mResumedActivity",
+            3_000L,
+        ).stdout
+        return FOCUS_REGEX.find(out)?.groupValues?.getOrNull(1)
+            ?.takeIf { it != "android" && !it.startsWith("com.android.systemui") }
     }
 
-    suspend fun layers(): List<String> =
-        shell.exec("dumpsys SurfaceFlinger --list 2>/dev/null").stdout
+    private suspend fun layers(): List<String> {
+        val now = System.currentTimeMillis()
+        cachedLayers?.let { (at, list) -> if (now - at < 2_000L) return list }
+        val list = shell.exec("dumpsys SurfaceFlinger --list 2>/dev/null", 4_000L).stdout
             .lineSequence()
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .toList()
+        cachedLayers = now to list
+        return list
+    }
 
     suspend fun sample(): FpsSample? {
         val pkg = currentPackage() ?: return null
-        val layer = layers()
-            .filter { it.contains(pkg) }
-            .maxByOrNull { it.length }
-            ?: return null
-        val raw = shell.exec("dumpsys SurfaceFlinger --latency \"$layer\" 2>/dev/null", 2_000L).stdout
-        return compute(parsePresentTimes(raw))
+        val candidates = layers()
+            .filter { it.contains(pkg) && !it.contains("Background") }
+            .distinct()
+            .sortedWith(compareBy({ if (it.contains("SurfaceView")) 1 else 0 }, { -it.length }))
+
+        for (layer in candidates.take(8)) {
+            val raw = shell.exec("dumpsys SurfaceFlinger --latency \"$layer\" 2>/dev/null", 4_000L).stdout
+            compute(parsePresentTimes(raw))?.let { return it }
+        }
+        return null
     }
 
     private fun parsePresentTimes(raw: String): List<Long> {
@@ -81,5 +96,9 @@ class FpsReader(private val shell: ShellExecutor) {
             frameMs = avgMs.toFloat(),
             jank = jank,
         )
+    }
+
+    private companion object {
+        val FOCUS_REGEX = Regex("([A-Za-z0-9_.]+)/[A-Za-z0-9_.$]+")
     }
 }
