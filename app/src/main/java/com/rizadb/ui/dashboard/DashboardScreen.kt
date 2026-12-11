@@ -237,7 +237,7 @@ private fun FpsCard(
     val fps = state.fps
     InfoCard("FPS", Icons.Filled.Speed) {
         if (fps == null) {
-            Text("FPS tidak tersedia (layer tidak ditemukan)", style = MaterialTheme.typography.bodySmall)
+            Text("FPS tidak tersedia", style = MaterialTheme.typography.bodySmall)
         } else {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(

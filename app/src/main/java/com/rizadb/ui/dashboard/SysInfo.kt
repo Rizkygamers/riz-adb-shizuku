@@ -1,6 +1,9 @@
 package com.rizadb.ui.dashboard
 
+import com.rizadb.core.GlInfo
 import com.rizadb.core.ShellExecutor
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class CpuStat(val idle: Long, val total: Long)
 data class CpuInfo(val loadPercent: Int, val freqsMHz: List<Int>)
@@ -65,15 +68,25 @@ object SysInfo {
 
     private suspend fun gpuName(shell: ShellExecutor): String {
         cachedGpuName?.let { return it }
+        // GL renderer is the only reliable source for the real GPU model on this class of
+        // device (MTK PowerVR exposes no readable sysfs name). Needs a thread off the main one.
+        val renderer = withContext(Dispatchers.Default) { GlInfo.read()?.renderer }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() && !it.equals("null", true) }
+        if (renderer != null) {
+            cachedGpuName = renderer
+            return renderer
+        }
         val props = shell.exec(
-            "getprop ro.hardware.egl; getprop ro.hardware.vulkan; getprop ro.board.platform",
+            "getprop ro.hardware.egl; getprop ro.hardware.gralloc; getprop ro.hardware.vulkan; " +
+                "getprop ro.board.platform",
             2_000L,
         ).stdout.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         val raw = props.joinToString(" ").lowercase()
         val name = when {
             "adreno" in raw -> "Adreno"
             "mali" in raw -> "Mali"
-            "powervr" in raw || "rogue" in raw -> "PowerVR"
+            "powervr" in raw || "rogue" in raw || "imagination" in raw -> "PowerVR"
             "xclipse" in raw -> "Xclipse"
             props.isNotEmpty() -> props.last().replaceFirstChar { it.uppercase() }
             else -> "GPU"
@@ -87,21 +100,27 @@ object SysInfo {
         val cmd = buildString {
             append("for f in ")
             append("/sys/kernel/ged/hal/current_freq ")
+            append("/sys/kernel/ged/hal/current_freqency ")
+            append("/sys/kernel/debug/ged/hal/current_freqency ")
             append("/sys/class/kgsl/kgsl-3d0/devfreq/cur_freq ")
             append("/sys/class/kgsl/kgsl-3d0/gpuclk ")
+            append("/sys/class/devfreq/gpufreq/cur_freq ")
+            append("/sys/class/devfreq/dfrgx/cur_freq ")
             append("/sys/kernel/gpu/gpu_clock ")
+            append("/sys/devices/platform/gpusysfs/gpu_clock ")
             append("/sys/devices/platform/*.mali/devfreq/*.mali/cur_freq ")
             append("; do echo \"@F\$f\"; cat \"\$f\" 2>/dev/null; done; ")
             append("for d in /sys/class/devfreq/*; do ")
-            append("case \"\$d\" in *gpu*|*mali*|*kgsl*|*ged*) echo \"@F\$d/cur_freq\"; cat \"\$d/cur_freq\" 2>/dev/null;; esac; done; ")
+            append("case \"\$d\" in *gpu*|*mali*|*kgsl*|*ged*|*rgx*|*pvr*) echo \"@F\$d/cur_freq\"; cat \"\$d/cur_freq\" 2>/dev/null;; esac; done; ")
             append("for f in ")
             append("/sys/kernel/ged/hal/gpu_utilization ")
             append("/sys/kernel/gpu/gpu_busy ")
             append("/proc/mali/utilization ")
             append("/sys/kernel/ged/hal/gpu_loading ")
+            append("/sys/class/kgsl/kgsl-3d0/gpu_busy_percentage ")
             append("; do echo \"@L\$f\"; cat \"\$f\" 2>/dev/null; done; ")
             append("echo \"@B\"; cat /sys/class/kgsl/kgsl-3d0/gpubusy 2>/dev/null; ")
-            append("echo \"@P\"; cat /proc/gpufreq/gpufreq_var_dump 2>/dev/null | grep -iE 'cur_freq|busy|util|loading' | head -8")
+            append("echo \"@P\"; cat /proc/gpufreq/gpufreq_var_dump /proc/gpufreqv2/gpufreq_var_dump 2>/dev/null | grep -iE 'cur_freq|busy|util|loading' | head -8")
         }
         val out = shell.exec(cmd, 4_000L).stdout
 
