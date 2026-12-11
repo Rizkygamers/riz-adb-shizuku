@@ -95,9 +95,16 @@ class FpsReader(private val shell: ShellExecutor) {
         if (total == 0) return null
         var acc = 0
         val target = total * 99 / 100
-        val p99 = buckets.entries.firstOrNull { (_, count) -> (acc += count) >= target }?.key
-            ?: buckets.lastKey()
-        return if (p99 > 0) 1000f / p99 else null
+        var p99: Int? = null
+        for (ms in buckets.keys) {
+            acc += buckets.getValue(ms)
+            if (acc >= target) {
+                p99 = ms
+                break
+            }
+        }
+        val percentile = p99 ?: buckets.lastKey()
+        return if (percentile > 0) 1000f / percentile else null
     }
 
     /** Legacy frame-timestamp path, kept for ROMs where TimeStats is unavailable. */
