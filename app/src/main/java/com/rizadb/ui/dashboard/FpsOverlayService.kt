@@ -45,6 +45,7 @@ class FpsOverlayService : Service() {
         }
         showOverlay()
         startPolling()
+        ServiceLocator.fpsOverlayRunning.value = true
     }
 
     private fun startAsForeground() {
@@ -124,7 +125,7 @@ class FpsOverlayService : Service() {
     }
 
     private fun startPolling() {
-        val reader = FpsReader(ServiceLocator.shell)
+        val reader = ServiceLocator.fpsReader
         job = scope.launch {
             val alpha = ServiceLocator.settings.overlayAlpha.firstOrNull() ?: 1f
             val scale = ServiceLocator.settings.overlayScale.firstOrNull() ?: 1f
@@ -147,6 +148,7 @@ class FpsOverlayService : Service() {
         scope.cancel()
         view?.let { runCatching { windowManager.removeView(it) } }
         view = null
+        ServiceLocator.fpsOverlayRunning.value = false
         super.onDestroy()
     }
 

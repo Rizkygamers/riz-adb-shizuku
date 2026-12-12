@@ -125,7 +125,7 @@ fun ShellScreen(modifier: Modifier = Modifier) {
             } else {
                 val listState = rememberLazyListState()
                 LaunchedEffect(vm.output.size) {
-                    listState.animateScrollToItem(vm.output.lastIndex)
+                    listState.scrollToItem(vm.output.lastIndex)
                 }
                 LazyColumn(
                     state = listState,

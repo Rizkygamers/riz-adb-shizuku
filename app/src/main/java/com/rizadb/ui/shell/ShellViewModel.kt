@@ -2,6 +2,7 @@ package com.rizadb.ui.shell
 
 import android.app.Application
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
@@ -33,8 +34,7 @@ class ShellViewModel(app: Application) : AndroidViewModel(app) {
         private set
     var running by mutableStateOf(false)
         private set
-    var output by mutableStateOf<List<String>>(emptyList())
-        private set
+    val output = mutableStateListOf<String>()
     var exitCode by mutableStateOf<Int?>(null)
         private set
     var durationMs by mutableStateOf<Long?>(null)
@@ -56,19 +56,19 @@ class ShellViewModel(app: Application) : AndroidViewModel(app) {
         running = true
         exitCode = null
         durationMs = null
-        output = emptyList()
+        output.clear()
         viewModelScope.launch {
             historyStore.addToHistory(cmd)
             try {
                 val result = shell.execStreaming(cmd, 60_000L) { line ->
-                    output = output + line
+                    output.add(line)
                 }
                 exitCode = result.exitCode
                 durationMs = result.durationMs
             } catch (c: CancellationException) {
                 throw c
             } catch (t: Throwable) {
-                output = output + "Error: ${t.message ?: t::class.java.simpleName}"
+                output.add("Error: ${t.message ?: t::class.java.simpleName}")
                 exitCode = -1
             } finally {
                 running = false
@@ -81,7 +81,7 @@ class ShellViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearOutput() {
-        output = emptyList()
+        output.clear()
         exitCode = null
         durationMs = null
     }

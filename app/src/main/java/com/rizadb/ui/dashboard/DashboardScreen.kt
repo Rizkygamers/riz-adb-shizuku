@@ -28,10 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -53,7 +50,7 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
     val state by vm.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var overlayEnabled by remember { mutableStateOf(false) }
+    val overlayEnabled by ServiceLocator.fpsOverlayRunning.collectAsStateWithLifecycle()
 
     DisposableEffect(Unit) {
         vm.setActive(true)
@@ -93,7 +90,6 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                     if (enable) {
                         if (Settings.canDrawOverlays(context)) {
                             FpsOverlayService.start(context)
-                            overlayEnabled = true
                         } else {
                             context.startActivity(
                                 Intent(
@@ -104,9 +100,7 @@ fun DashboardScreen(modifier: Modifier = Modifier) {
                         }
                     } else {
                         FpsOverlayService.stop(context)
-                        overlayEnabled = false
                     }
-                    scope.launch { ServiceLocator.settings.setFpsOverlayEnabled(enable) }
                 },
             )
         }
@@ -159,20 +153,27 @@ private fun CpuCard(state: DashboardState) {
 private fun GpuCard(state: DashboardState) {
     val gpu = state.gpu
     InfoCard("GPU", Icons.Filled.Speed) {
-        Text(gpu?.name ?: "GPU", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(4.dp))
-        val freq = gpu?.freqMHz?.let { "$it MHz" }
-        val load = gpu?.loadPercent?.let { "$it%" }
-        if (freq != null || load != null) {
+        Text(
+            gpu?.name?.takeIf { it.isNotBlank() } ?: "GPU",
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Spacer(Modifier.height(8.dp))
+        Row {
+            Column(Modifier.weight(1f)) {
+                Text("Clock", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(gpu?.freqMHz?.let { "$it MHz" } ?: "—", style = MaterialTheme.typography.bodyMedium)
+            }
+            Column(Modifier.weight(1f)) {
+                Text("Beban", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(gpu?.loadPercent?.let { "$it%" } ?: "—", style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        if (gpu == null || (gpu.freqMHz == null && gpu.loadPercent == null)) {
+            Spacer(Modifier.height(6.dp))
             Text(
-                listOfNotNull(freq, load).joinToString(" · "),
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        } else {
-            Text(
-                "Data tidak tersedia di perangkat ini",
+                "Metrik clock/beban GPU tidak diekspos ROM ini",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -188,8 +189,14 @@ private fun RamCard(state: DashboardState) {
             Spacer(Modifier.width(16.dp))
             Column {
                 Text(
-                    if (ram != null) "%.1f / %.1f GB".format(ram.usedGb, ram.totalGb) else "--",
+                    if (ram != null) "Terpakai %.1f / %.1f GB".format(ram.usedGb, ram.totalGb) else "--",
                     style = MaterialTheme.typography.titleMedium,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    if (ram != null) "Kosong %.1f GB (%.0f%%)".format(ram.freeGb, (1f - percent) * 100) else "Kosong --",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
                 )
                 Text(
                     if (ram != null && ram.swapTotalGb > 0) {

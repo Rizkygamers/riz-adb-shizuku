@@ -1,6 +1,6 @@
 package com.rizadb.domain
 
-/** Built-in tweaks F2, F3, F5, F6, F9, F11 from the PRD. */
+/** Built-in tweaks: PRD F2, F3, F5, F6, F9, F11 plus the extra performance toggles. */
 object Tweaks {
 
     val all: List<Tweak> = listOf(
@@ -33,8 +33,8 @@ object Tweaks {
                 "setprop debug.egl.force_msaa false 2>/dev/null",
             ),
             offCommands = listOf(
-                "settings put global debug.egl.force_msaa 1 2>/dev/null",
-                "setprop debug.egl.force_msaa true 2>/dev/null",
+                "settings delete global debug.egl.force_msaa 2>/dev/null",
+                "setprop debug.egl.force_msaa '' 2>/dev/null",
             ),
             statusCommand = "getprop debug.egl.force_msaa",
             isOn = { it.trim().equals("false", ignoreCase = true) },
@@ -97,6 +97,46 @@ object Tweaks {
                 values.size >= 2 && values.all { it == "0" }
             },
             warning = "Akurasi lokasi dan auto-connect Bluetooth bisa berkurang.",
+        ),
+        Tweak(
+            id = "vsync_off",
+            name = "Nonaktifkan V-Sync",
+            description = "Set swap interval 0 agar frame tidak menunggu refresh layar (potensi FPS lebih tinggi).",
+            onCommands = listOf("setprop debug.gr.swapinterval 0 2>/dev/null"),
+            offCommands = listOf("setprop debug.gr.swapinterval 1 2>/dev/null"),
+            statusCommand = "getprop debug.gr.swapinterval",
+            isOn = { it.trim() == "0" },
+            warning = "Bisa menyebabkan screen tearing; hilang setelah reboot dan diabaikan sebagian app/ROM.",
+        ),
+        Tweak(
+            id = "hw_gpu_accel",
+            name = "Hardware GPU Acceleration",
+            description = "Paksa akselerasi GPU hardware untuk rendering aplikasi (debug.egl.hw).",
+            onCommands = listOf("setprop debug.egl.hw 1 2>/dev/null"),
+            offCommands = listOf("setprop debug.egl.hw '' 2>/dev/null"),
+            statusCommand = "getprop debug.egl.hw",
+            isOn = { it.trim() == "1" },
+            warning = "Hilang setelah reboot; sebagian ROM mengabaikannya.",
+        ),
+        Tweak(
+            id = "fixed_perf",
+            name = "Mode Performa Tetap",
+            description = "Kunci CPU/GPU di mode performa tinggi (fixed performance mode) agar clock tidak turun saat beban naik.",
+            onCommands = listOf("cmd power set-fixed-performance-mode-enabled true"),
+            offCommands = listOf("cmd power set-fixed-performance-mode-enabled false"),
+            statusCommand = "cmd power get-fixed-performance-mode-enabled",
+            isOn = { it.trim().equals("true", ignoreCase = true) },
+            warning = "Boros baterai & panas naik. Kebalikan dari tweak \"Dynamic CPU & GPU\".",
+        ),
+        Tweak(
+            id = "thermal_override",
+            name = "Override Thermal (temporer)",
+            description = "Paksa Android melaporkan status termal NONE agar framework tidak buru-buru menurunkan FPS/brightness.",
+            onCommands = listOf("cmd thermalservice override-status 0"),
+            offCommands = listOf("cmd thermalservice reset"),
+            statusCommand = "dumpsys thermalservice 2>/dev/null | grep -E 'IsStatusOverride|Thermal Status'",
+            isOn = { it.contains("IsStatusOverride: true") },
+            warning = "Hanya level framework; throttle kernel/vendor MTK tetap jalan. Hilang saat reboot dan bikin panas menumpuk.",
         ),
     )
 }

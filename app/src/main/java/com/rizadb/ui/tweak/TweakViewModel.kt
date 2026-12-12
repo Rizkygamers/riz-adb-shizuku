@@ -62,8 +62,12 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = repo.setEnabled(tweak, enabled)
             if (result.ok) {
-                _states.value = _states.value + (tweak.id to enabled)
-                _message.value = "${tweak.name}: ${if (enabled) "ON" else "OFF"}"
+                // Read back instead of trusting the request: debug props/ROMs often ignore the command.
+                val actual = repo.status(tweak)
+                _states.value = _states.value + (tweak.id to actual)
+                _message.value = "${tweak.name}: ${if (actual) "ON" else "OFF"}"
+                // Mirror tweaks share one setting (fixed-perf vs dynamic), so refresh the switches.
+                refreshAll()
             } else {
                 _message.value = when {
                     !shell.available -> "Shizuku tidak aktif"

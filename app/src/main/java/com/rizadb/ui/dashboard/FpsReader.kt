@@ -1,6 +1,8 @@
 package com.rizadb.ui.dashboard
 
 import com.rizadb.core.ShellExecutor
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 data class FpsSample(
     val fps: Float,
@@ -20,6 +22,10 @@ data class FpsSample(
  */
 class FpsReader(private val shell: ShellExecutor) {
 
+    private val mutex = Mutex()
+    private var cachedAt = 0L
+    private var cached: FpsSample? = null
+
     suspend fun currentPackage(): String? {
         val out = shell.exec(
             "dumpsys window 2>/dev/null | grep -m 1 -E 'mCurrentFocus|mFocusedApp'; " +
@@ -30,7 +36,20 @@ class FpsReader(private val shell: ShellExecutor) {
             ?.takeIf { it != "android" && !it.startsWith("com.android.systemui") }
     }
 
-    suspend fun sample(): FpsSample? {
+    /**
+     * Dashboard and FPS overlay share one reader; each dump clears TimeStats, so two
+     * callers polling independently would fight over the sample window.
+     */
+    suspend fun sample(): FpsSample? = mutex.withLock {
+        val now = System.currentTimeMillis()
+        if (now - cachedAt < 900L) return@withLock cached
+        sampleNow().also {
+            cached = it
+            cachedAt = now
+        }
+    }
+
+    private suspend fun sampleNow(): FpsSample? {
         val pkg = currentPackage() ?: return null
         val raw = shell.exec(
             "dumpsys SurfaceFlinger --timestats -dump -maxlayers 15 -clear -enable 2>/dev/null",

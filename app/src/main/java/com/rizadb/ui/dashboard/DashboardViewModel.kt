@@ -42,7 +42,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
 
     private val shell = ServiceLocator.shell
     private val settings = ServiceLocator.settings
-    private val fpsReader = FpsReader(shell)
+    private val fpsReader = ServiceLocator.fpsReader
 
     private val _state = MutableStateFlow(DashboardState())
     val state: StateFlow<DashboardState> = _state.asStateFlow()
@@ -51,6 +51,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
     private var active = false
     private var prevCpu: CpuStat? = null
     private var coreCount = 8
+    private var gpuReadAt = 0L
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) = updateBattery(intent)
@@ -98,7 +99,11 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
         } ?: 0
         val cpu = CpuInfo(loadPercent = load, freqsMHz = snap.freqsMHz)
 
-        val gpu = SysInfo.gpu(shell)
+        val gpu = if (System.currentTimeMillis() - gpuReadAt >= 5_000L) {
+            SysInfo.gpu(shell).also { gpuReadAt = System.currentTimeMillis() }
+        } else {
+            _state.value.gpu
+        }
         val fps = runCatching { fpsReader.sample() }.getOrNull()
 
         _state.update { s ->
@@ -108,7 +113,7 @@ class DashboardViewModel(app: Application) : AndroidViewModel(app) {
                 gpu = gpu,
                 fps = fps,
                 cpuHistory = (s.cpuHistory + load).takeLast(60),
-                fpsHistory = (s.fpsHistory + (fps?.frameMs ?: 0f)).takeLast(60),
+                fpsHistory = if (fps != null) (s.fpsHistory + fps.frameMs).takeLast(60) else s.fpsHistory,
             )
         }
     }

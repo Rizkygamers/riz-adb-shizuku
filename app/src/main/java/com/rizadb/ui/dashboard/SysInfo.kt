@@ -7,7 +7,13 @@ import kotlinx.coroutines.withContext
 
 data class CpuStat(val idle: Long, val total: Long)
 data class CpuInfo(val loadPercent: Int, val freqsMHz: List<Int>)
-data class RamInfo(val usedGb: Float, val totalGb: Float, val swapUsedGb: Float, val swapTotalGb: Float)
+data class RamInfo(
+    val usedGb: Float,
+    val totalGb: Float,
+    val freeGb: Float,
+    val swapUsedGb: Float,
+    val swapTotalGb: Float,
+)
 data class GpuInfo(val name: String, val freqMHz: Int?, val loadPercent: Int?)
 data class SysSnapshot(val cpuStat: CpuStat?, val ram: RamInfo?, val freqsMHz: List<Int>)
 
@@ -226,6 +232,7 @@ object SysInfo {
         return RamInfo(
             usedGb = gb(total - available),
             totalGb = gb(total),
+            freeGb = gb(available),
             swapUsedGb = gb(swapTotal - swapFree),
             swapTotalGb = gb(swapTotal),
         )
