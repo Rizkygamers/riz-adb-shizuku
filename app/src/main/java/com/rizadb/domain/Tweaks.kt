@@ -140,5 +140,15 @@ object Tweaks {
             isOn = { it.contains("IsStatusOverride: true") },
             warning = "Hanya level framework; throttle kernel/vendor MTK tetap jalan. Hilang saat reboot dan bikin panas menumpuk.",
         ),
+        Tweak(
+            id = "game_fps_cap_off",
+            name = "Lepas Cap FPS Bawaan (60)",
+            description = "Matikan game default frame rate Android supaya game tidak otomatis dikunci 60 FPS.",
+            onCommands = listOf("setprop debug.graphics.game_default_frame_rate.disabled true"),
+            offCommands = listOf("setprop debug.graphics.game_default_frame_rate.disabled false"),
+            statusCommand = "getprop debug.graphics.game_default_frame_rate.disabled",
+            isOn = { it.trim().equals("true", ignoreCase = true) },
+            warning = "Berlaku bila ROM memakai fitur ini (ro.surface_flinger.game_default_frame_rate_override). Hilang setelah reboot; game harus dibuka ulang.",
+        ),
     )
 }
