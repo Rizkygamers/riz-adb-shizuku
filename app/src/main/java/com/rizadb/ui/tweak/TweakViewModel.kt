@@ -23,6 +23,9 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
     private val _states = MutableStateFlow<Map<String, Boolean>>(emptyMap())
     val states: StateFlow<Map<String, Boolean>> = _states.asStateFlow()
 
+    /** Remembered state for tweaks whose real state the ROM doesn't expose (reset on process death). */
+    private val assumed = HashMap<String, Boolean>()
+
     private val _busyId = MutableStateFlow<String?>(null)
     val busyId: StateFlow<String?> = _busyId.asStateFlow()
 
@@ -51,7 +54,9 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
     fun refreshAll() {
         viewModelScope.launch {
             val map = HashMap<String, Boolean>()
-            for (tweak in tweaks) map[tweak.id] = repo.status(tweak)
+            for (tweak in tweaks) {
+                map[tweak.id] = if (tweak.statusReadable) repo.status(tweak) else (assumed[tweak.id] ?: false)
+            }
             _states.value = map
         }
     }
@@ -62,19 +67,22 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = repo.setEnabled(tweak, enabled)
             if (result.ok) {
-                // Read back instead of trusting the request: debug props/ROMs often ignore the command.
-                val actual = repo.status(tweak)
-                _states.value = _states.value + (tweak.id to actual)
-                _message.value = "${tweak.name}: ${if (actual) "ON" else "OFF"}"
-                // Mirror tweaks share one setting (fixed-perf vs dynamic), so refresh the switches.
-                refreshAll()
+                if (tweak.statusReadable) {
+                    // Read back instead of trusting the request: debug props/ROMs often ignore the command.
+                    val actual = repo.status(tweak)
+                    _message.value = "${tweak.name}: ${if (actual) "ON" else "OFF"}"
+                } else {
+                    assumed[tweak.id] = enabled
+                    _message.value = "${tweak.name}: ${if (enabled) "ON" else "OFF"}"
+                }
             } else {
                 _message.value = when {
                     !shell.available -> "Shizuku tidak aktif"
                     else -> "Gagal / tidak didukung: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
                 }
-                _states.value = _states.value + (tweak.id to repo.status(tweak))
             }
+            // Mirror tweaks share one setting (fixed-perf vs dynamic), so refresh the switches.
+            refreshAll()
             _busyId.value = null
         }
     }
@@ -84,6 +92,7 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         _busyId.value = "ALL"
         viewModelScope.launch {
             for (tweak in tweaks) repo.reset(tweak)
+            assumed.clear()
             _message.value = "Semua tweak direset ke default"
             _busyId.value = null
             refreshAll()

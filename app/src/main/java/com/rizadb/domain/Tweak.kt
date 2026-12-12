@@ -7,6 +7,9 @@ package com.rizadb.domain
  * @param onCommands executed in order to turn the tweak ON
  * @param offCommands executed in order to turn the tweak OFF / reset to system default
  * @param statusCommand command whose raw output is parsed by [isOn]
+ * @param statusReadable false when the ROM has no way to read this tweak's state back
+ *   (e.g. fixed performance mode: `cmd power` only has `set-...`, no `get-...`). The
+ *   UI then remembers the last requested state for the current app session.
  */
 data class Tweak(
     val id: String,
@@ -17,4 +20,5 @@ data class Tweak(
     val statusCommand: String,
     val isOn: (String) -> Boolean,
     val warning: String? = null,
+    val statusReadable: Boolean = true,
 )
