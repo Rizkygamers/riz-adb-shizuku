@@ -26,6 +26,7 @@ android {
             val path = System.getenv("KEYSTORE_PATH")
             if (path != null && file(path).exists()) {
                 storeFile = file(path)
+                storeType = "PKCS12"
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS")
                 keyPassword = System.getenv("KEY_PASSWORD")
