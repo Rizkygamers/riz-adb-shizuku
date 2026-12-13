@@ -229,6 +229,114 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         _gameStatus.value = out.ifBlank { null }
     }
 
+    /** Doze whitelist + standby active + background allow so the OS doesn't kill the game. */
+    fun holdGameInBackground() {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: run { _message.value = "Pilih game dulu"; return }
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val result = repo.runCommands(
+                listOf(
+                    "dumpsys deviceidle whitelist +$pkg",
+                    "am set-standby-bucket $pkg active",
+                    "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
+                ),
+            )
+            _message.value = if (result.ok) "Game ditahan di latar: $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            _gameBusy.value = false
+        }
+    }
+
+    // ponytail: standby bucket di-reset ke "frequent", bukan nilai asli (AOSP tak punya "get
+    // default"). Cukup untuk berhenti memaksa "active"; sistem re-bucket sendiri dari pemakaian.
+    fun releaseGameBackground() {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: return
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val result = repo.runCommands(
+                listOf(
+                    "dumpsys deviceidle whitelist -$pkg",
+                    "am set-standby-bucket $pkg frequent",
+                    "cmd appops set $pkg RUN_ANY_IN_BACKGROUND default",
+                ),
+            )
+            _message.value = if (result.ok) "Pelepasan latar: $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            _gameBusy.value = false
+        }
+    }
+
+    /** AOT compile runs long, so it's detached on-device (`&`); we only report that it started. */
+    fun compileGameAot() {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: run { _message.value = "Pilih game dulu"; return }
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val result = repo.runCommands(
+                listOf("nohup cmd package compile -f -m everything $pkg >/dev/null 2>&1 &"),
+            )
+            _message.value = if (result.ok) "Kompilasi AOT dimulai (latar): $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            _gameBusy.value = false
+        }
+    }
+
+    fun resetGameAot() {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: return
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val result = repo.runCommands(
+                listOf("nohup cmd package compile --reset $pkg >/dev/null 2>&1 &"),
+            )
+            _message.value = if (result.ok) "AOT direset (default device): $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            _gameBusy.value = false
+        }
+    }
+
+    /** Lighter AOT pass: verifies/compiles without the full `everything` cost. */
+    fun verifyGameAot() {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: run { _message.value = "Pilih game dulu"; return }
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val result = repo.runCommands(
+                listOf("nohup cmd package compile -m verify -f $pkg >/dev/null 2>&1 &"),
+            )
+            _message.value = if (result.ok) "Verifikasi AOT dimulai (latar): $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            _gameBusy.value = false
+        }
+    }
+
+    /** Forces the panel to its highest-refresh display mode via `cmd display`. */
+    fun forceMaxDisplayMode() {
+        val mode = display()?.supportedModes?.maxByOrNull { it.refreshRate }
+        if (mode == null) {
+            _message.value = "Mode tampilan tidak terdeteksi"
+            return
+        }
+        viewModelScope.launch {
+            val result = repo.runCommands(
+                listOf(
+                    "cmd display set-user-preferred-display-mode ${mode.width} ${mode.height} ${mode.refreshRate.toInt()} 0",
+                ),
+            )
+            _message.value = if (result.ok) "Panel dipaksa ke ${mode.refreshRate.toInt()} Hz"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+        }
+    }
+
+    fun clearDisplayMode() {
+        viewModelScope.launch {
+            val result = repo.runCommands(listOf("cmd display clear-user-preferred-display-mode 0"))
+            _message.value = if (result.ok) "Paksa mode panel dilepas" else "Gagal melepas mode panel"
+        }
+    }
+
     fun loadRefresh() {
         val display = display() ?: return
         _refreshModes.value = display.supportedModes.map { it.refreshRate.toInt() }.distinct().sorted()

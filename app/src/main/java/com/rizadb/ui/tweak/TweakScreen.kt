@@ -20,6 +20,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
@@ -102,6 +103,11 @@ fun TweakScreen(modifier: Modifier = Modifier) {
                     onFps = vm::setGameFps,
                     onApply = vm::applyGameMode,
                     onReset = vm::resetGameMode,
+                    onHoldBackground = vm::holdGameInBackground,
+                    onReleaseBackground = vm::releaseGameBackground,
+                    onAotCompile = vm::compileGameAot,
+                    onAotVerify = vm::verifyGameAot,
+                    onAotReset = vm::resetGameAot,
                 )
             }
             item {
@@ -111,6 +117,8 @@ fun TweakScreen(modifier: Modifier = Modifier) {
                     lockedHz = lockedHz,
                     onLock = vm::lockRefresh,
                     onReset = vm::resetRefresh,
+                    onForceMax = vm::forceMaxDisplayMode,
+                    onClearMode = vm::clearDisplayMode,
                 )
             }
         }
@@ -165,6 +173,8 @@ private fun RefreshRateCard(
     lockedHz: Int?,
     onLock: (Int) -> Unit,
     onReset: () -> Unit,
+    onForceMax: () -> Unit,
+    onClearMode: () -> Unit,
 ) {
     ClayCard(Modifier.fillMaxWidth()) {
         Text("Kunci Refresh Rate", style = MaterialTheme.typography.titleMedium)
@@ -189,6 +199,16 @@ private fun RefreshRateCard(
             }
             TextButton(onClick = onReset) { Text("Reset ke default") }
         }
+        Spacer(Modifier.height(8.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onForceMax) { Text("Paksa Panel Maks") }
+            TextButton(onClick = onClearMode) { Text("Lepas") }
+        }
+        Text(
+            "Paksa Panel = kunci mode tampilan ke refresh tertinggi via cmd display (lebih kuat dari min/peak).",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         Spacer(Modifier.height(4.dp))
         Text(
             "Nama setting bisa berbeda di tiap ROM (mis. HyperOS). Mengunci rate tinggi menambah pemakaian baterai.",
@@ -212,6 +232,11 @@ private fun GameModeCard(
     onFps: (Int) -> Unit,
     onApply: () -> Unit,
     onReset: () -> Unit,
+    onHoldBackground: () -> Unit,
+    onReleaseBackground: () -> Unit,
+    onAotCompile: () -> Unit,
+    onAotVerify: () -> Unit,
+    onAotReset: () -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val selectedLabel = games.firstOrNull { it.pkg == selected }?.label ?: (selected ?: "Pilih game")
@@ -308,6 +333,32 @@ private fun GameModeCard(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
+
+        Spacer(Modifier.height(12.dp))
+        HorizontalDivider()
+        Spacer(Modifier.height(12.dp))
+        Text("Optimasi Latar & AOT (per-game)", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(8.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            OutlinedButton(onClick = onHoldBackground, enabled = !busy) { Text("Tahan di Latar") }
+            TextButton(onClick = onReleaseBackground, enabled = !busy) { Text("Lepas") }
+        }
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onAotCompile, enabled = !busy) { Text("Compile AOT") }
+            OutlinedButton(onClick = onAotVerify, enabled = !busy) { Text("Verify AOT") }
+            TextButton(onClick = onAotReset, enabled = !busy) { Text("Reset AOT") }
+        }
+        Text(
+            "Tahan di Latar = doze whitelist + standby active + background allow (anti-dibunuh). " +
+                "Compile AOT pre-compile game ke native (kurangi jank/loading), Verify lebih ringan; keduanya jalan di latar.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.tertiary,
+        )
 
         Spacer(Modifier.height(6.dp))
         Text(
