@@ -322,7 +322,7 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             val result = repo.runCommands(
                 listOf(
-                    "cmd display set-user-preferred-display-mode ${mode.width} ${mode.height} ${mode.refreshRate.toInt()} 0",
+                    "cmd display set-user-preferred-display-mode ${mode.physicalWidth} ${mode.physicalHeight} ${mode.refreshRate.toInt()} 0",
                 ),
             )
             _message.value = if (result.ok) "Panel dipaksa ke ${mode.refreshRate.toInt()} Hz"
