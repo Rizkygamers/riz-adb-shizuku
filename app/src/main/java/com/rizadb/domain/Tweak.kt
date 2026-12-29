@@ -10,6 +10,8 @@ package com.rizadb.domain
  * @param statusReadable false when the ROM has no way to read this tweak's state back
  *   (e.g. fixed performance mode: `cmd power` only has `set-...`, no `get-...`). The
  *   UI then remembers the last requested state for the current app session.
+ * @param transient true when the effect is lost on reboot (setprop, forced thermal/fixed
+ *   perf modes, wifi low-latency, force-idle) and must be re-applied manually.
  */
 data class Tweak(
     val id: String,
@@ -21,4 +23,5 @@ data class Tweak(
     val isOn: (String) -> Boolean,
     val warning: String? = null,
     val statusReadable: Boolean = true,
+    val transient: Boolean = false,
 )

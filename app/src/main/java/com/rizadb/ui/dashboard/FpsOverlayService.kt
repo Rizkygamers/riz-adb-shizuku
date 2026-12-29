@@ -24,7 +24,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -43,9 +44,13 @@ class FpsOverlayService : Service() {
             stopSelf()
             return
         }
-        showOverlay()
-        startPolling()
-        ServiceLocator.fpsOverlayRunning.value = true
+        scope.launch {
+            val x = ServiceLocator.settings.overlayX.first()
+            val y = ServiceLocator.settings.overlayY.first()
+            showOverlay(x, y)
+            startPolling()
+            ServiceLocator.fpsOverlayRunning.value = true
+        }
     }
 
     private fun startAsForeground() {
@@ -73,7 +78,7 @@ class FpsOverlayService : Service() {
             .build()
     }
 
-    private fun showOverlay() {
+    private fun showOverlay(initialX: Int, initialY: Int) {
         windowManager = getSystemService(WindowManager::class.java)
         val textView = TextView(this).apply {
             setTextColor(0xFFFFFFFF.toInt())
@@ -93,8 +98,8 @@ class FpsOverlayService : Service() {
             PixelFormat.TRANSLUCENT,
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = 32
-            y = 160
+            x = initialX
+            y = initialY
         }
 
         var downX = 0f
@@ -116,6 +121,10 @@ class FpsOverlayService : Service() {
                     runCatching { windowManager.updateViewLayout(textView, params) }
                     true
                 }
+                MotionEvent.ACTION_UP -> {
+                    scope.launch { ServiceLocator.settings.setOverlayPosition(params.x, params.y) }
+                    false
+                }
                 else -> false
             }
         }
@@ -126,11 +135,18 @@ class FpsOverlayService : Service() {
 
     private fun startPolling() {
         val reader = ServiceLocator.fpsReader
+        // Live settings: sliders on the Dashboard apply without restarting the overlay.
+        scope.launch {
+            ServiceLocator.settings.overlayAlpha.collect { alpha ->
+                view?.alpha = alpha.coerceIn(0.2f, 1f)
+            }
+        }
+        scope.launch {
+            ServiceLocator.settings.overlayScale.collect { scale ->
+                view?.textSize = 14f * scale.coerceIn(0.7f, 1.6f)
+            }
+        }
         job = scope.launch {
-            val alpha = ServiceLocator.settings.overlayAlpha.firstOrNull() ?: 1f
-            val scale = ServiceLocator.settings.overlayScale.firstOrNull() ?: 1f
-            view?.alpha = alpha.coerceIn(0.2f, 1f)
-            view?.textSize = 14f * scale.coerceIn(0.7f, 1.6f)
             while (isActive) {
                 val sample = runCatching { reader.sample() }.getOrNull()
                 view?.text = if (sample != null) {

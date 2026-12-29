@@ -36,6 +36,17 @@
                 android:value="fps_overlay" />
         </service>
 
+        <service
+            android:name=".RizTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_fps"
+            android:label="@string/tile_fps_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

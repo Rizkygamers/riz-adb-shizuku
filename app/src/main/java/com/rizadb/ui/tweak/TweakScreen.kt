@@ -13,8 +13,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Smartphone
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -25,14 +30,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,6 +50,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.rizadb.domain.Tweak
 import com.rizadb.ui.theme.ClayCard
+import com.rizadb.ui.theme.ClayIconBadge
+import com.rizadb.ui.theme.ClayPill
 import kotlin.math.abs
 
 @Composable
@@ -59,6 +69,14 @@ fun TweakScreen(modifier: Modifier = Modifier) {
     val gameFps by vm.gameFps.collectAsStateWithLifecycle()
     val gameBusy by vm.gameBusy.collectAsStateWithLifecycle()
     val gameStatus by vm.gameStatus.collectAsStateWithLifecycle()
+    val gameAngle by vm.gameAngle.collectAsStateWithLifecycle()
+    val gameDriver by vm.gameDriver.collectAsStateWithLifecycle()
+
+    var section by rememberSaveable { mutableIntStateOf(0) }
+    var activeOnly by rememberSaveable { mutableStateOf(false) }
+
+    // Presets on Dashboard change tweaks behind this screen; re-read state each time it is shown.
+    LaunchedEffect(Unit) { vm.refreshAll() }
 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(message) {
@@ -73,53 +91,99 @@ fun TweakScreen(modifier: Modifier = Modifier) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    TextButton(onClick = vm::resetAll, enabled = busyId == null) {
-                        Text("Reset semua")
-                    }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ClayPill("Global", section == 0, { section = 0 }, Modifier.weight(1f))
+                    ClayPill("Game", section == 1, { section = 1 }, Modifier.weight(1f))
+                    ClayPill("Layar", section == 2, { section = 2 }, Modifier.weight(1f))
                 }
             }
-            items(vm.tweaks, key = { it.id }) { tweak ->
-                TweakCard(
-                    tweak = tweak,
-                    checked = states[tweak.id] ?: false,
-                    busy = busyId == tweak.id,
-                    onChange = { vm.setTweak(tweak, it) },
-                )
-            }
-            item {
-                GameModeCard(
-                    games = games,
-                    selected = gamePkg,
-                    downscale = gameDownscale,
-                    fpsCap = gameFps,
-                    busy = gameBusy,
-                    status = gameStatus,
-                    onSelect = vm::selectGame,
-                    onDownscale = vm::setGameDownscale,
-                    onFps = vm::setGameFps,
-                    onApply = vm::applyGameMode,
-                    onReset = vm::resetGameMode,
-                    onHoldBackground = vm::holdGameInBackground,
-                    onReleaseBackground = vm::releaseGameBackground,
-                    onAotCompile = vm::compileGameAot,
-                    onAotVerify = vm::verifyGameAot,
-                    onAotReset = vm::resetGameAot,
-                )
-            }
-            item {
-                RefreshRateCard(
-                    modes = refreshModes,
-                    activeHz = activeHz,
-                    lockedHz = lockedHz,
-                    onLock = vm::lockRefresh,
-                    onReset = vm::resetRefresh,
-                    onForceMax = vm::forceMaxDisplayMode,
-                    onClearMode = vm::clearDisplayMode,
-                )
+            when (section) {
+                0 -> item {
+                    ClayCard(Modifier.fillMaxWidth()) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ClayIconBadge(Icons.Filled.Tune)
+                            Spacer(Modifier.width(10.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("Tweak Sistem", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "${vm.tweaks.size} tweak · ${states.count { it.value }} aktif",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = vm::resetAll, enabled = busyId == null) {
+                                Text("Reset semua")
+                            }
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "Tampilkan yang aktif saja",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Switch(checked = activeOnly, onCheckedChange = { activeOnly = it })
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        val visibleTweaks = if (activeOnly) vm.tweaks.filter { states[it.id] == true } else vm.tweaks
+                        if (visibleTweaks.isEmpty()) {
+                            Text(
+                                "Belum ada tweak yang aktif.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        visibleTweaks.forEachIndexed { index, tweak ->
+                            if (index > 0) {
+                                HorizontalDivider(
+                                    Modifier.padding(vertical = 10.dp),
+                                    color = MaterialTheme.colorScheme.outlineVariant,
+                                )
+                            }
+                            TweakRow(
+                                tweak = tweak,
+                                checked = states[tweak.id] ?: false,
+                                busy = busyId == tweak.id,
+                                onChange = { vm.setTweak(tweak, it) },
+                            )
+                        }
+                    }
+                }
+                1 -> item {
+                    GameModeCard(
+                        games = games,
+                        selected = gamePkg,
+                        downscale = gameDownscale,
+                        fpsCap = gameFps,
+                        busy = gameBusy,
+                        status = gameStatus,
+                        onSelect = vm::selectGame,
+                        onDownscale = vm::setGameDownscale,
+                        onFps = vm::setGameFps,
+                        onApply = vm::applyGameMode,
+                        onReset = vm::resetGameMode,
+                        onHoldBackground = vm::holdGameInBackground,
+                        onReleaseBackground = vm::releaseGameBackground,
+                        onAotCompile = vm::compileGameAot,
+                        onAotVerify = vm::verifyGameAot,
+                        onAotReset = vm::resetGameAot,
+                        angle = gameAngle,
+                        driver = gameDriver,
+                        onAngle = vm::setGameAngle,
+                        onDriver = vm::setGameDriver,
+                    )
+                }
+                else -> item {
+                    RefreshRateCard(
+                        modes = refreshModes,
+                        activeHz = activeHz,
+                        lockedHz = lockedHz,
+                        onLock = vm::lockRefresh,
+                        onReset = vm::resetRefresh,
+                        onForceMax = vm::forceMaxDisplayMode,
+                        onClearMode = vm::clearDisplayMode,
+                    )
+                }
             }
         }
         SnackbarHost(
@@ -130,36 +194,68 @@ fun TweakScreen(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TweakCard(
+private fun TweakRow(
     tweak: Tweak,
     checked: Boolean,
     busy: Boolean,
     onChange: (Boolean) -> Unit,
 ) {
-    ClayCard(Modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(tweak.name, style = MaterialTheme.typography.titleMedium)
-                Spacer(Modifier.height(2.dp))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tweak.name, style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(2.dp))
+            Text(
+                tweak.description,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            tweak.warning?.let {
+                Spacer(Modifier.height(4.dp))
                 Text(
-                    tweak.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    it,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.tertiary,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            Spacer(Modifier.size(12.dp))
-            if (busy) {
-                CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
-            } else {
-                Switch(checked = checked, onCheckedChange = onChange)
+            val tags = buildList {
+                if (tweak.transient) add("Sementara · hilang saat reboot")
+                if (!tweak.statusReadable) add("Status diingat per sesi")
+            }
+            if (tags.isNotEmpty()) {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    tags.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
-        tweak.warning?.let {
-            Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.width(12.dp))
+        if (busy) {
+            CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
+        } else {
+            Switch(checked = checked, onCheckedChange = onChange)
+        }
+    }
+}
+
+@Composable
+private fun CardHeader(icon: androidx.compose.ui.graphics.vector.ImageVector, title: String, subtitle: String) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        ClayIconBadge(icon, tint = MaterialTheme.colorScheme.tertiary)
+        Spacer(Modifier.width(10.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
             Text(
-                it,
+                subtitle,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.tertiary,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
@@ -177,14 +273,8 @@ private fun RefreshRateCard(
     onClearMode: () -> Unit,
 ) {
     ClayCard(Modifier.fillMaxWidth()) {
-        Text("Kunci Refresh Rate", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Aktif: ${activeHz.toInt()} Hz" + (lockedHz?.let { " · dikunci $it Hz" } ?: ""),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Spacer(Modifier.height(12.dp))
+        CardHeader(Icons.Filled.Smartphone, "Kunci Refresh Rate", "Aktif: ${activeHz.toInt()} Hz" + (lockedHz?.let { " · dikunci $it Hz" } ?: ""))
+        Spacer(Modifier.height(14.dp))
         if (modes.isEmpty()) {
             Text("Mode refresh rate tidak terdeteksi di perangkat ini.", style = MaterialTheme.typography.bodySmall)
         } else {
@@ -199,11 +289,12 @@ private fun RefreshRateCard(
             }
             TextButton(onClick = onReset) { Text("Reset ke default") }
         }
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onForceMax) { Text("Paksa Panel Maks") }
             TextButton(onClick = onClearMode) { Text("Lepas") }
         }
+        Spacer(Modifier.height(4.dp))
         Text(
             "Paksa Panel = kunci mode tampilan ke refresh tertinggi via cmd display (lebih kuat dari min/peak).",
             style = MaterialTheme.typography.bodySmall,
@@ -237,6 +328,10 @@ private fun GameModeCard(
     onAotCompile: () -> Unit,
     onAotVerify: () -> Unit,
     onAotReset: () -> Unit,
+    angle: Boolean,
+    driver: Boolean,
+    onAngle: (Boolean) -> Unit,
+    onDriver: (Boolean) -> Unit,
 ) {
     var menuOpen by remember { mutableStateOf(false) }
     val selectedLabel = games.firstOrNull { it.pkg == selected }?.label ?: (selected ?: "Pilih game")
@@ -244,15 +339,12 @@ private fun GameModeCard(
     val fpsOptions = listOf(0, 30, 60, 90, 120)
 
     ClayCard(Modifier.fillMaxWidth()) {
-        Text("Game Mode (per-app)", style = MaterialTheme.typography.titleMedium)
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "Atur downscale + batas FPS khusus game lewat Game Mode Android. Launcher seperti " +
-                "LeviLauncher ditolak sistem (bukan kategori game) — targetkan game-nya, bukan launcher.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        CardHeader(
+            Icons.Filled.SportsEsports,
+            "Game Mode (per-app)",
+            "Downscale, batas FPS, latar & driver per game",
         )
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
 
         Box {
             OutlinedButton(
@@ -288,8 +380,9 @@ private fun GameModeCard(
             return@ClayCard
         }
 
-        Spacer(Modifier.height(12.dp))
-        Text("Downscale", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(14.dp))
+        Text("Downscale", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             scales.forEach { value ->
                 FilterChip(
@@ -301,7 +394,8 @@ private fun GameModeCard(
         }
 
         Spacer(Modifier.height(8.dp))
-        Text("Batas FPS", style = MaterialTheme.typography.labelLarge)
+        Text("Batas FPS", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             fpsOptions.forEach { value ->
                 FilterChip(
@@ -312,7 +406,7 @@ private fun GameModeCard(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(14.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -325,19 +419,42 @@ private fun GameModeCard(
             }
         }
 
-        status?.let {
+        val badges = gameConfigBadges(status)
+        if (badges.isNotEmpty()) {
+            Spacer(Modifier.height(10.dp))
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                badges.forEach { badge ->
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                    ) {
+                        Text(
+                            badge,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        )
+                    }
+                }
+            }
+        } else status?.let {
             Spacer(Modifier.height(8.dp))
             Text(
                 it,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
             )
         }
 
-        Spacer(Modifier.height(12.dp))
-        HorizontalDivider()
-        Spacer(Modifier.height(12.dp))
-        Text("Optimasi Latar & AOT (per-game)", style = MaterialTheme.typography.labelLarge)
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(14.dp))
+        Text("Optimasi Latar & AOT", style = MaterialTheme.typography.titleSmall)
         Spacer(Modifier.height(8.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -360,12 +477,83 @@ private fun GameModeCard(
             color = MaterialTheme.colorScheme.tertiary,
         )
 
+        Spacer(Modifier.height(14.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Spacer(Modifier.height(14.dp))
+        Text("Driver Grafis", style = MaterialTheme.typography.titleSmall)
+        Spacer(Modifier.height(8.dp))
+        DriverSwitch(
+            title = "Force ANGLE",
+            desc = "GLES game lewat ANGLE (di atas Vulkan). Uji per-game: kadang lebih lancar, kadang lebih berat.",
+            checked = angle,
+            enabled = !busy,
+            onChange = onAngle,
+        )
+        DriverSwitch(
+            title = "Game Driver",
+            desc = "Driver GPU updatable (developer). Sering tidak didukung chipset MediaTek — bisa jadi no-op.",
+            checked = driver,
+            enabled = !busy,
+            onChange = onDriver,
+        )
+        Text(
+            "Force ANGLE berlaku setelah game dibuka ulang. Jangan pakai \"paksa semua app\" — bisa bikin gagal boot.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.tertiary,
+        )
+
         Spacer(Modifier.height(6.dp))
         Text(
             "Downscale baru aktif setelah game dibuka ulang. FPS 0 = ikut refresh layar; " +
-                "untuk 90/120 nyalakan \"Lepas Cap FPS Bawaan\" di daftar tweak.",
+                "untuk 90/120 pilih refresh tertinggi di tab Layar.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.tertiary,
         )
     }
+}
+
+/**
+ * Parses `cmd game list-configs` output ([Name:pkg Modes: {1=[Game Mode:1,Scaling:0.7,
+ * Use Angle:false,Fps:60,...], ...}]) into short badges. Picks the first mode with a
+ * custom value, since `cmd game set` writes the default (standard) mode.
+ */
+private fun gameConfigBadges(raw: String?): List<String> {
+    if (raw.isNullOrBlank()) return emptyList()
+    val blocks = Regex("\\[Game Mode:(\\d+),Scaling:([-0-9.]+),Use Angle:(true|false),Fps:(\\d+)")
+        .findAll(raw).map { it.groupValues }.toList()
+    if (blocks.isEmpty()) return emptyList()
+    val b = blocks.firstOrNull {
+        (it[2].toFloatOrNull() ?: -1f) > 0f || (it[4].toIntOrNull() ?: 0) > 0 || it[3] == "true"
+    } ?: blocks.first()
+    val scaling = b[2].toFloatOrNull()
+    val angle = b[3] == "true"
+    val fps = b[4].toIntOrNull() ?: 0
+    return listOf(
+        if (scaling != null && scaling > 0f) "Downscale ${b[2]}x" else "Downscale off",
+        if (fps > 0) "FPS $fps" else "FPS bawaan",
+        if (angle) "ANGLE on" else "ANGLE off",
+    )
+}
+
+@Composable
+private fun DriverSwitch(
+    title: String,
+    desc: String,
+    checked: Boolean,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit,
+) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            Text(
+                desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
+    }
+    Spacer(Modifier.height(8.dp))
 }

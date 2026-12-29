@@ -5,43 +5,6 @@ object Tweaks {
 
     val all: List<Tweak> = listOf(
         Tweak(
-            id = "dynamic_cpu_gpu",
-            name = "Dynamic CPU & GPU",
-            description = "Biarkan CPU/GPU memakai mode dinamis (scaling normal) alih-alih fixed performance mode.",
-            onCommands = listOf("cmd power set-fixed-performance-mode-enabled false"),
-            offCommands = listOf("cmd power set-fixed-performance-mode-enabled true"),
-            statusCommand = "",
-            isOn = { it.trim().equals("false", ignoreCase = true) },
-            warning = "Tidak didukung di semua ROM/versi Android.",
-            statusReadable = false,
-        ),
-        Tweak(
-            id = "gpu_overlay",
-            name = "Optimisasi Grafis GPU",
-            description = "Pakai hardware overlay untuk komposisi layar (default sistem).",
-            onCommands = listOf("settings put global disable_hw_overlays 0 2>/dev/null"),
-            offCommands = listOf("settings put global disable_hw_overlays 1 2>/dev/null"),
-            statusCommand = "settings get global disable_hw_overlays 2>/dev/null",
-            isOn = { it.trim() == "0" },
-            warning = "Mematikan overlay memaksa komposisi lewat GPU dan bisa memengaruhi kompatibilitas.",
-        ),
-        Tweak(
-            id = "force_msaa",
-            name = "Kurangi Beban GPU (Force MSAA)",
-            description = "Matikan MSAA paksa pada aplikasi OpenGL ES/EGL agar beban render lebih ringan.",
-            onCommands = listOf(
-                "settings put global debug.egl.force_msaa 0 2>/dev/null",
-                "setprop debug.egl.force_msaa false 2>/dev/null",
-            ),
-            offCommands = listOf(
-                "settings delete global debug.egl.force_msaa 2>/dev/null",
-                "setprop debug.egl.force_msaa '' 2>/dev/null",
-            ),
-            statusCommand = "getprop debug.egl.force_msaa",
-            isOn = { it.trim().equals("false", ignoreCase = true) },
-            warning = "Nilai setprop hilang setelah reboot; sebagian ROM mengabaikannya.",
-        ),
-        Tweak(
             id = "balance_animation",
             name = "Balance Animation",
             description = "Skala animasi sistem 0,75x agar lebih responsif tanpa semua transisi hilang.",
@@ -78,6 +41,7 @@ object Tweaks {
                 t.contains("IDLE", ignoreCase = true) && !t.contains("ACTIVE", ignoreCase = true)
             },
             warning = "Doze bisa batal sendiri saat layar menyala/bergerak; notifikasi bisa tertunda.",
+            transient = true,
         ),
         Tweak(
             id = "ping_stability",
@@ -100,26 +64,6 @@ object Tweaks {
             warning = "Akurasi lokasi dan auto-connect Bluetooth bisa berkurang.",
         ),
         Tweak(
-            id = "vsync_off",
-            name = "Nonaktifkan V-Sync",
-            description = "Set swap interval 0 agar frame tidak menunggu refresh layar (potensi FPS lebih tinggi).",
-            onCommands = listOf("setprop debug.gr.swapinterval 0 2>/dev/null"),
-            offCommands = listOf("setprop debug.gr.swapinterval 1 2>/dev/null"),
-            statusCommand = "getprop debug.gr.swapinterval",
-            isOn = { it.trim() == "0" },
-            warning = "Bisa menyebabkan screen tearing; hilang setelah reboot dan diabaikan sebagian app/ROM.",
-        ),
-        Tweak(
-            id = "hw_gpu_accel",
-            name = "Hardware GPU Acceleration",
-            description = "Paksa akselerasi GPU hardware untuk rendering aplikasi (debug.egl.hw).",
-            onCommands = listOf("setprop debug.egl.hw 1 2>/dev/null"),
-            offCommands = listOf("setprop debug.egl.hw '' 2>/dev/null"),
-            statusCommand = "getprop debug.egl.hw",
-            isOn = { it.trim() == "1" },
-            warning = "Hilang setelah reboot; sebagian ROM mengabaikannya.",
-        ),
-        Tweak(
             id = "fixed_perf",
             name = "Mode Performa Tetap",
             description = "Kunci CPU/GPU di mode performa tinggi (fixed performance mode) agar clock tidak turun saat beban naik.",
@@ -127,8 +71,9 @@ object Tweaks {
             offCommands = listOf("cmd power set-fixed-performance-mode-enabled false"),
             statusCommand = "",
             isOn = { it.trim().equals("true", ignoreCase = true) },
-            warning = "Boros baterai & panas naik. Kebalikan dari tweak \"Dynamic CPU & GPU\".",
+            warning = "Boros baterai & panas naik. OFF = mode dinamis (scaling normal).",
             statusReadable = false,
+            transient = true,
         ),
         Tweak(
             id = "thermal_override",
@@ -139,16 +84,7 @@ object Tweaks {
             statusCommand = "dumpsys thermalservice 2>/dev/null | grep -E 'IsStatusOverride|Thermal Status'",
             isOn = { it.contains("IsStatusOverride: true") },
             warning = "Hanya level framework; throttle kernel/vendor MTK tetap jalan. Hilang saat reboot dan bikin panas menumpuk.",
-        ),
-        Tweak(
-            id = "game_fps_cap_off",
-            name = "Lepas Cap FPS Bawaan (60)",
-            description = "Matikan game default frame rate Android supaya game tidak otomatis dikunci 60 FPS.",
-            onCommands = listOf("setprop debug.graphics.game_default_frame_rate.disabled true"),
-            offCommands = listOf("setprop debug.graphics.game_default_frame_rate.disabled false"),
-            statusCommand = "getprop debug.graphics.game_default_frame_rate.disabled",
-            isOn = { it.trim().equals("true", ignoreCase = true) },
-            warning = "Berlaku bila ROM memakai fitur ini (ro.surface_flinger.game_default_frame_rate_override). Hilang setelah reboot; game harus dibuka ulang.",
+            transient = true,
         ),
         Tweak(
             id = "ram_cache_limit",
@@ -170,6 +106,7 @@ object Tweaks {
             isOn = { it.trim().equals("false", ignoreCase = true) },
             warning = "Tidak ada perintah baca-balik; status diingat per sesi. Lebih boros baterai.",
             statusReadable = false,
+            transient = true,
         ),
         Tweak(
             id = "display_match_content",
@@ -191,6 +128,36 @@ object Tweaks {
             isOn = { it.trim().equals("enabled", ignoreCase = true) },
             warning = "Tidak ada baca-balik; status diingat per sesi. Efeknya tergantung router/ROM dan bisa menambah pemakaian baterai.",
             statusReadable = false,
+            transient = true,
+        ),
+        Tweak(
+            id = "low_power_mode",
+            name = "Mode Hemat Baterai (Low Power)",
+            description = "Nyalakan battery saver Android: batasi aktivitas latar, lokasi, dan performa.",
+            onCommands = listOf("cmd power set-mode 1"),
+            offCommands = listOf("cmd power set-mode 0"),
+            statusCommand = "settings get global low_power",
+            isOn = { it.trim() == "1" },
+            warning = "Agresif: sinkronisasi/notifikasi bisa tertunda dan performa turun. Bisa mati sendiri saat dicas penuh.",
+        ),
+        Tweak(
+            id = "refresh_cap_60",
+            name = "Hemat Refresh (Kunci 60Hz)",
+            description = "Batasi refresh layar ke 60Hz supaya panel tidak naik ke 90/120Hz.",
+            onCommands = listOf(
+                "settings put system min_refresh_rate 60",
+                "settings put system peak_refresh_rate 60",
+            ),
+            offCommands = listOf(
+                "settings delete system min_refresh_rate",
+                "settings delete system peak_refresh_rate",
+            ),
+            statusCommand = "settings get system peak_refresh_rate; settings get system min_refresh_rate",
+            isOn = { raw ->
+                val values = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+                values.size >= 2 && values.all { it.toFloatOrNull()?.let { hz -> hz <= 60f } == true }
+            },
+            warning = "Sama dengan mengunci refresh di kartu Refresh Rate. Layar terasa kurang mulus untuk panel 90/120Hz.",
         ),
     )
 }

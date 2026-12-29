@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">Riz ADB</string>
+    <string name="tile_fps_label">Overlay FPS</string>
 </resources>

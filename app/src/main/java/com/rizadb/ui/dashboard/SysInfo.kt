@@ -196,6 +196,16 @@ object SysInfo {
         return GpuInfo(name, freqMHz, load?.coerceIn(0, 100))
     }
 
+    /** Framework thermal status (0 NONE .. 6 SHUTDOWN), null when the ROM hides it. */
+    suspend fun thermalStatus(shell: ShellExecutor): Int? {
+        val out = shell.exec(
+            "dumpsys thermalservice 2>/dev/null | grep -E 'Thermal Status:|mStatus=' | head -4",
+            3_000L,
+        ).stdout
+        val m = Regex("(?:Thermal Status|mStatus)\\s*[:=]\\s*(\\d+)").find(out) ?: return null
+        return m.groupValues[1].toIntOrNull()?.takeIf { it in 0..6 }
+    }
+
     /** Normalises a raw GPU clock to MHz (already-MHz values pass through). */
     private fun freqToMHz(v: Long): Int = when {
         v <= 0 -> 0

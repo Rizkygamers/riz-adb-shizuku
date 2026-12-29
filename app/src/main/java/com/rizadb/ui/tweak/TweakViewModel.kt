@@ -68,6 +68,12 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
     private val _gameStatus = MutableStateFlow<String?>(null)
     val gameStatus: StateFlow<String?> = _gameStatus.asStateFlow()
 
+    private val _gameAngle = MutableStateFlow(false)
+    val gameAngle: StateFlow<Boolean> = _gameAngle.asStateFlow()
+
+    private val _gameDriver = MutableStateFlow(false)
+    val gameDriver: StateFlow<Boolean> = _gameDriver.asStateFlow()
+
     init {
         refreshAll()
         loadRefresh()
@@ -109,7 +115,6 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
                     else -> "Gagal / tidak didukung: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
                 }
             }
-            // Mirror tweaks share one setting (fixed-perf vs dynamic), so refresh the switches.
             refreshAll()
             _busyId.value = null
         }
@@ -160,9 +165,14 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
             }.sortedBy { it.label.lowercase() }
 
             _games.value = list
-            _gamePkg.value = list.firstOrNull { it.pkg == savedPkg }?.pkg
+            val pkg = list.firstOrNull { it.pkg == savedPkg }?.pkg
                 ?: list.firstOrNull { it.pkg == minecraft }?.pkg
                 ?: list.firstOrNull()?.pkg
+            _gamePkg.value = pkg
+            if (pkg != null) {
+                _gameDownscale.value = settings.gameDownscaleFor(pkg) ?: _gameDownscale.value
+                _gameFps.value = settings.gameFpsFor(pkg) ?: _gameFps.value
+            }
             refreshGameStatus()
         }
     }
@@ -171,18 +181,27 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         _gamePkg.value = pkg
         viewModelScope.launch {
             settings.setGamePkg(pkg)
+            // Restore the settings last used for this game; fall back to global defaults.
+            _gameDownscale.value = settings.gameDownscaleFor(pkg) ?: settings.gameDownscale.first()
+            _gameFps.value = settings.gameFpsFor(pkg) ?: settings.gameFps.first()
             refreshGameStatus()
         }
     }
 
     fun setGameDownscale(value: Float) {
         _gameDownscale.value = value
-        viewModelScope.launch { settings.setGameDownscale(value) }
+        viewModelScope.launch {
+            settings.setGameDownscale(value)
+            _gamePkg.value?.let { settings.setGameConfig(it, value, _gameFps.value) }
+        }
     }
 
     fun setGameFps(value: Int) {
         _gameFps.value = value
-        viewModelScope.launch { settings.setGameFps(value) }
+        viewModelScope.launch {
+            settings.setGameFps(value)
+            _gamePkg.value?.let { settings.setGameConfig(it, _gameDownscale.value, value) }
+        }
     }
 
     fun applyGameMode() {
@@ -199,6 +218,7 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
             val result = repo.runCommands(
                 listOf("cmd game set --downscale $scaleArg --fps ${_gameFps.value} $pkg"),
             )
+            if (result.ok) settings.setGameConfig(pkg, scale, _gameFps.value)
             _message.value = if (result.ok) {
                 "Game Mode aktif: $pkg" + (if (scale > 0f) " · ${scaleArg}x" else "") +
                     " · FPS ${if (_gameFps.value == 0) "bawaan" else _gameFps.value.toString()}"
@@ -227,6 +247,71 @@ class TweakViewModel(app: Application) : AndroidViewModel(app) {
         val pkg = _gamePkg.value ?: return
         val out = shell.exec("cmd game list-configs $pkg").stdout.trim()
         _gameStatus.value = out.ifBlank { null }
+        // ROM ANGLE rules can preset a package to "native", so check the paired value, not just presence.
+        val ap = globalList("angle_gl_driver_selection_pkgs")
+        val av = globalList("angle_gl_driver_selection_values")
+        val ai = ap.indexOf(pkg)
+        _gameAngle.value = ai >= 0 && av.getOrNull(ai) == "angle"
+        _gameDriver.value = pkg in globalList("updatable_driver_production_opt_in_apps")
+    }
+
+    /** Reads a comma-separated Settings.Global list; unset ("null"/empty) is an empty list. */
+    private suspend fun globalList(key: String): List<String> =
+        shell.exec("settings get global $key").stdout.trim()
+            .takeIf { it.isNotEmpty() && it != "null" }
+            ?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }
+            ?: emptyList()
+
+    private fun putGlobal(key: String, value: String): String =
+        if (value.isEmpty()) "settings delete global $key" else "settings put global $key $value"
+
+    /**
+     * Per-app ANGLE (OpenGL ES → ANGLE-over-Vulkan). pkgs/values are parallel lists, so we
+     * read-modify-write instead of overwriting: other apps' entries must survive.
+     */
+    fun setGameAngle(enable: Boolean) {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: run { _message.value = "Pilih game dulu"; return }
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val pkgs = globalList("angle_gl_driver_selection_pkgs").toMutableList()
+            val values = globalList("angle_gl_driver_selection_values").toMutableList()
+            while (values.size < pkgs.size) values.add("default")
+            val i = pkgs.indexOf(pkg)
+            when {
+                enable && i >= 0 -> values[i] = "angle"
+                enable -> { pkgs.add(pkg); values.add("angle") }
+                i >= 0 -> { pkgs.removeAt(i); if (i < values.size) values.removeAt(i) }
+            }
+            val result = repo.runCommands(
+                listOf(
+                    putGlobal("angle_gl_driver_selection_pkgs", pkgs.joinToString(",")),
+                    putGlobal("angle_gl_driver_selection_values", values.joinToString(",")),
+                ),
+            )
+            _message.value = if (result.ok) "ANGLE ${if (enable) "ON" else "OFF"}: $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            refreshGameStatus()
+            _gameBusy.value = false
+        }
+    }
+
+    /** Per-app updatable "Game Driver". No-op on ROMs whose chipset lacks the driver module. */
+    fun setGameDriver(enable: Boolean) {
+        if (_gameBusy.value) return
+        val pkg = _gamePkg.value ?: run { _message.value = "Pilih game dulu"; return }
+        _gameBusy.value = true
+        viewModelScope.launch {
+            val list = globalList("updatable_driver_production_opt_in_apps").toMutableList()
+            if (enable) { if (pkg !in list) list.add(pkg) } else list.remove(pkg)
+            val result = repo.runCommands(
+                listOf(putGlobal("updatable_driver_production_opt_in_apps", list.joinToString(","))),
+            )
+            _message.value = if (result.ok) "Game Driver ${if (enable) "ON" else "OFF"}: $pkg"
+            else "Gagal: ${result.output.ifBlank { "exit ${result.exitCode}" }}"
+            refreshGameStatus()
+            _gameBusy.value = false
+        }
     }
 
     /** Doze whitelist + standby active + background allow so the OS doesn't kill the game. */

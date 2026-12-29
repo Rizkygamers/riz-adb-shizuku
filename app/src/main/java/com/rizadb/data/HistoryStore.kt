@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.historyDataStore by preferencesDataStore(name = "rizadb_history")
@@ -63,6 +64,18 @@ class HistoryStore(context: Context) {
         dataStore.edit { prefs ->
             val updated = decodePairs(prefs[favoritesKey]).filterNot { it.first == name }
             prefs[favoritesKey] = encodePairs(updated)
+        }
+    }
+
+    suspend fun exportData(): Pair<List<String>, List<Pair<String, String>>> {
+        val prefs = dataStore.data.first()
+        return decodeLines(prefs[historyKey]) to decodePairs(prefs[favoritesKey])
+    }
+
+    suspend fun importData(history: List<String>, favorites: List<Pair<String, String>>) {
+        dataStore.edit { prefs ->
+            prefs[historyKey] = encodeLines(history.take(MAX_HISTORY))
+            prefs[favoritesKey] = encodePairs(favorites)
         }
     }
 

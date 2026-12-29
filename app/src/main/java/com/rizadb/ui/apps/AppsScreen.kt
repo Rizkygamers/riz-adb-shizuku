@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.MoreVert
@@ -41,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,6 +77,7 @@ fun AppsScreen(modifier: Modifier = Modifier) {
                 .fillMaxWidth()
                 .padding(top = 8.dp),
             singleLine = true,
+            shape = RoundedCornerShape(22.dp),
             label = { Text("Cari aplikasi") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
@@ -109,20 +112,13 @@ fun AppsScreen(modifier: Modifier = Modifier) {
             )
         }
 
-        Text(
-            text = "Optimasi semua (speed-profile) mengompilasi setiap aplikasi pengguna. " +
-                "Bisa makan beberapa menit, menaikkan suhu, dan sebaiknya dijalankan saat mengisi daya.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
         if (busy) {
             val (done, total) = progress
             LinearProgressIndicator(
                 progress = { if (total == 0) 0f else done.toFloat() / total },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 10.dp),
             )
             Row(
                 modifier = Modifier
@@ -131,27 +127,36 @@ fun AppsScreen(modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("$done / $total")
+                Text("$done / $total", style = MaterialTheme.typography.labelLarge)
                 OutlinedButton(onClick = vm::cancel) { Text("Batal") }
             }
         } else {
-            Button(
-                onClick = { vm.startCompileAll("speed-profile") },
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 8.dp),
+                    .padding(top = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Optimasi semua (speed-profile)")
+                Button(
+                    onClick = { vm.startCompileAll("speed-profile") },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Optimasi semua", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                OutlinedButton(
+                    onClick = { showTrimDialog = true },
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text("Bersihkan Cache", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-        }
-
-        OutlinedButton(
-            onClick = { showTrimDialog = true },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 8.dp),
-        ) {
-            Text("Bersihkan Cache")
+            Text(
+                text = "Optimasi (speed-profile) mengompilasi tiap app pengguna; bisa beberapa menit & menaikkan suhu. " +
+                    "Jalankan saat mengisi daya.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
 
         message?.let {
@@ -232,7 +237,9 @@ private fun AppRow(entry: AppEntry, onAction: (String) -> Unit) {
             Image(
                 bitmap = bitmap,
                 contentDescription = null,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp)),
             )
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {

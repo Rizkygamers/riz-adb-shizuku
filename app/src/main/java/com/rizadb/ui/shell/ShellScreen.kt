@@ -42,7 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,7 +54,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.rizadb.ServiceLocator
 import com.rizadb.ui.theme.ClayCard
+import kotlinx.coroutines.launch
 
 @Composable
 fun ShellScreen(modifier: Modifier = Modifier) {
@@ -62,7 +64,8 @@ fun ShellScreen(modifier: Modifier = Modifier) {
     val history by vm.history.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
 
-    var riskAcknowledged by rememberSaveable { mutableStateOf(false) }
+    val riskAcknowledged by ServiceLocator.settings.execWarningAck.collectAsStateWithLifecycle(initialValue = false)
+    val scope = rememberCoroutineScope()
     var pendingCommand by remember { mutableStateOf<String?>(null) }
     var showSaveDialog by remember { mutableStateOf(false) }
 
@@ -99,19 +102,21 @@ fun ShellScreen(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxSize()
             .imePadding()
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (!riskAcknowledged) {
-            RiskBanner(onAcknowledge = { riskAcknowledged = true })
+            RiskBanner(onAcknowledge = { scope.launch { ServiceLocator.settings.setExecWarningAck(true) } })
         }
 
         // Output panel
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(24.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            shape = RoundedCornerShape(28.dp),
+            shadowElevation = 6.dp,
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 4.dp)
                 .weight(1f)
         ) {
             if (vm.output.isEmpty()) {
@@ -211,8 +216,9 @@ fun ShellScreen(modifier: Modifier = Modifier) {
                 modifier = Modifier.weight(1f),
                 enabled = !vm.running,
                 singleLine = true,
+                shape = RoundedCornerShape(20.dp),
                 textStyle = LocalTextStyle.current.copy(fontFamily = FontFamily.Monospace),
-                placeholder = { Text("settings get global disable_hw_overlays") }
+                placeholder = { Text("getprop ro.product.model") }
             )
             if (vm.running) {
                 FilledIconButton(onClick = vm::stop) {
